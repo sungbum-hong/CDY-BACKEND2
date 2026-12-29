@@ -101,6 +101,29 @@ enum 값은 대문자 그대로 보내야 하며, 목록에 없는 값이면 **4
 - 정렬: 최신 생성순. 삭제된 프로젝트 제외.
 - 응답: `ResponseProject[]`
 
+### GET `/api/v1/projects/my` — 마이페이지 프로젝트 목록 🆕
+
+- 인증: **필수** (비로그인 401)
+- 각 목록은 `ResponseProject[]` (최신 생성순). 본인 프로젝트이므로 `openTalkUrl`이 채워진다.
+
+| 필드 | 설명 |
+|---|---|
+| `counts.all` | 아래 목록 합집합의 프로젝트 수 (같은 프로젝트가 여러 목록에 있어도 1개) |
+| `counts.ongoing` / `ongoing` | 내가 만든 프로젝트 중 미완료(`completedAt == null`) |
+| `counts.completed` / `completed` | 내가 만든 프로젝트 중 완료 |
+| `counts.applied` / `applied` | 내가 지원한 프로젝트 — ⚠️ 지원 데이터가 아직 없어 **항상 0 / []** |
+| `counts.liked` / `liked` | 관심(좋아요) 프로젝트 — ⚠️ 좋아요 데이터가 아직 없어 **항상 0 / []** |
+
+```json
+{
+  "counts": { "all": 2, "ongoing": 1, "applied": 0, "completed": 1, "liked": 0 },
+  "ongoing":   [ { "id": 5, "title": "...", "completedAt": null } ],
+  "applied":   [],
+  "completed": [ { "id": 3, "title": "...", "completedAt": "2026-12-29T21:00:00", "resultUrl": "https://..." } ],
+  "liked":     []
+}
+```
+
 ### GET `/api/v1/projects/{projectId}` — 상세 조회
 
 - 인증: 선택. `openTalkUrl`은 생성자에게만.
@@ -198,5 +221,4 @@ enum 값은 대문자 그대로 보내야 하며, 목록에 없는 값이면 **4
 
 - **프로젝트 지원 / 승인**: 지원 테이블·API가 없어 "승인된 멤버"를 판별할 수 없다.
   그래서 `openTalkUrl`은 지금 생성자에게만 내려간다 (`ProjectService.canViewOpenTalk`에서 확장).
-- **마이페이지 프로젝트 목록** (관심 / 진행 / 신청 / 완료 + counts): 해당 API가 없다.
-  관심(좋아요)·신청 데이터도 없어 counts를 만들 수 없다.
+- **관심(좋아요)**: 좋아요 테이블·API가 없어 `/my`의 `liked`는 항상 비어 있다.

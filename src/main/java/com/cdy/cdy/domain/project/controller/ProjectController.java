@@ -2,6 +2,7 @@ package com.cdy.cdy.domain.project.controller;
 
 import com.cdy.cdy.domain.project.dto.RequestCompleteProject;
 import com.cdy.cdy.domain.project.dto.RequestProject;
+import com.cdy.cdy.domain.project.dto.ResponseMyProjects;
 import com.cdy.cdy.domain.project.dto.ResponseProject;
 import com.cdy.cdy.domain.project.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +25,13 @@ public class ProjectController {
     @GetMapping
     public ResponseEntity<List<ResponseProject>> findAll(Authentication authentication) {
         return ResponseEntity.ok(projectService.findAll(viewerName(authentication)));
+    }
+
+    // "/my"가 "/{projectId}"보다 구체적인 경로라 먼저 매칭된다
+    @Operation(summary = "마이페이지 프로젝트 목록", description = "내 프로젝트를 진행/신청/완료/관심으로 분류하고 개수(counts)를 함께 반환. 신청·관심은 아직 데이터가 없어 항상 빈 목록")
+    @GetMapping("/my")
+    public ResponseEntity<ResponseMyProjects> findMine(Authentication authentication) {
+        return ResponseEntity.ok(projectService.findMine(authentication.getName()));
     }
 
     @Operation(summary = "프로젝트 단건 조회", description = "프로젝트 ID로 단건 조회 (오픈톡 링크는 생성자에게만)")

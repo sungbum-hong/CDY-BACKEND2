@@ -74,6 +74,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/study/members").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/study/findByUser/*").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/projects").permitAll()
+                // 마이페이지 목록은 로그인 필수 — 아래 "/api/v1/projects/*" permitAll보다 먼저 와야 한다
+                .requestMatchers(HttpMethod.GET, "/api/v1/projects/my").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/projects/*").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/services").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/services/*").permitAll()

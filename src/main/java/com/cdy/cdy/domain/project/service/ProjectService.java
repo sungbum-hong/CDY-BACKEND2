@@ -2,6 +2,7 @@ package com.cdy.cdy.domain.project.service;
 
 import com.cdy.cdy.domain.project.dto.RequestCompleteProject;
 import com.cdy.cdy.domain.project.dto.RequestProject;
+import com.cdy.cdy.domain.project.dto.ResponseMyProjects;
 import com.cdy.cdy.domain.project.dto.ResponseProject;
 import com.cdy.cdy.domain.project.entity.Project;
 import com.cdy.cdy.domain.project.entity.ProjectQuestion;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -43,11 +45,7 @@ public class ProjectService {
                 .collect(Collectors.toMap(Users::getId, u -> u));
 
         // 질문도 프로젝트 id 목록으로 한번에 조회
-        List<Long> projectIds = projects.stream().map(Project::getId).toList();
-        Map<Long, List<String>> questionMap = projectIds.isEmpty() ? Map.of()
-                : projectQuestionRepository.findAllByProjectIdInOrderBySortOrderAsc(projectIds).stream()
-                        .collect(Collectors.groupingBy(ProjectQuestion::getProjectId,
-                                Collectors.mapping(ProjectQuestion::getContent, Collectors.toList())));
+        Map<Long, List<String>> questionMap = findQuestionMap(projects.stream().map(Project::getId).toList());
 
         return projects.stream()
                 .map(p -> toResponse(p, userMap.get(p.getUserId()),
@@ -60,6 +58,45 @@ public class ProjectService {
         Project p = findActiveProject(id);
         Users user = userRepository.findById(p.getUserId()).orElse(null);
         return toResponse(p, user, findQuestionContents(p.getId()), findViewerId(viewerUsername));
+    }
+
+    // 마이페이지 프로젝트 목록 (내가 만든 프로젝트를 진행/완료로 분류)
+    public ResponseMyProjects findMine(String username) {
+        Users user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new UsernameNotFoundException("존재하지 않는 사용자"));
+        List<Project> projects = projectRepository.findAllByUserIdAndIsDeletedFalseOrderByCreatedAtDesc(user.getId());
+
+        List<Long> projectIds = projects.stream().map(Project::getId).toList();
+        Map<Long, List<String>> questionMap = findQuestionMap(projectIds);
+        List<ResponseProject> mine = projects.stream()
+                .map(p -> toResponse(p, user, questionMap.getOrDefault(p.getId(), List.of()), user.getId()))
+                .toList();
+
+        List<ResponseProject> ongoing = mine.stream().filter(p -> p.getCompletedAt() == null).toList();
+        List<ResponseProject> completed = mine.stream().filter(p -> p.getCompletedAt() != null).toList();
+        // 지원·좋아요 테이블이 생기면 여기서 채운다
+        List<ResponseProject> applied = List.of();
+        List<ResponseProject> liked = List.of();
+
+        long all = Stream.of(ongoing, applied, completed, liked)
+                .flatMap(List::stream)
+                .map(ResponseProject::getId)
+                .distinct()
+                .count();
+
+        return ResponseMyProjects.builder()
+                .counts(ResponseMyProjects.Counts.builder()
+                        .all((int) all)
+                        .ongoing(ongoing.size())
+                        .applied(applied.size())
+                        .completed(completed.size())
+                        .liked(liked.size())
+                        .build())
+                .ongoing(ongoing)
+                .applied(applied)
+                .completed(completed)
+                .liked(liked)
+                .build();
     }
 
     // 프로젝트 생성
@@ -148,6 +185,14 @@ public class ProjectService {
      */
     private boolean canViewOpenTalk(Project project, Long viewerId) {
         return viewerId != null && viewerId.equals(project.getUserId());
+    }
+
+    // 프로젝트 id → 질문 목록(순서대로). 빈 IN 절을 피하려고 id가 없으면 바로 반환
+    private Map<Long, List<String>> findQuestionMap(List<Long> projectIds) {
+        if (projectIds.isEmpty()) return Map.of();
+        return projectQuestionRepository.findAllByProjectIdInOrderBySortOrderAsc(projectIds).stream()
+                .collect(Collectors.groupingBy(ProjectQuestion::getProjectId,
+                        Collectors.mapping(ProjectQuestion::getContent, Collectors.toList())));
     }
 
     private List<String> findQuestionContents(Long projectId) {
