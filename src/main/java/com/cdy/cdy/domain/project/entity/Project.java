@@ -4,6 +4,8 @@ import com.cdy.cdy.common.entity.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,6 +56,27 @@ public class Project extends BaseEntity {
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 
+    // 모집 시즌 (예: 2027 + FIRST_HALF)
+    @Column(name = "season_year")
+    private Integer seasonYear;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "season_type")
+    private SeasonType seasonType;
+
+    // 대표 이미지가 없을 때 쓰는 기본 커버 색
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cover_color", columnDefinition = "VARCHAR(20)")
+    private CoverColor coverColor;
+
+    // 완료 시 등록하는 결과물 링크
+    @Column(name = "result_url", length = 500)
+    private String resultUrl;
+
+    // 완료 처리 시각 (null이면 진행 중)
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
+
     @Builder.Default
     @ElementCollection
     @CollectionTable(name = "project_skill", joinColumns = @JoinColumn(name = "project_id"))
@@ -81,6 +104,25 @@ public class Project extends BaseEntity {
         this.skills.addAll(skills);
         this.positions.clear();
         this.positions.addAll(positions);
+    }
+
+    // 시즌/커버 색은 기존 클라이언트가 보내지 않아도 지워지지 않도록 null이면 유지
+    public void updateSeason(Integer seasonYear, SeasonType seasonType, CoverColor coverColor) {
+        if (seasonYear != null) this.seasonYear = seasonYear;
+        if (seasonType != null) this.seasonType = seasonType;
+        if (coverColor != null) this.coverColor = coverColor;
+    }
+
+    // project_question을 쓰면서도 기존 단일 question 컬럼을 첫 번째 질문과 맞춰 둔다
+    public void changeLegacyQuestion(String question) {
+        this.question = question;
+    }
+
+    // 다시 호출하면 결과물 링크만 바뀌고 최초 완료 시각은 유지.
+    // DB(datetime(6))가 마이크로초로 반올림하므로 미리 잘라 둬야 완료 응답과 이후 조회 값이 같다
+    public void complete(String resultUrl) {
+        this.resultUrl = resultUrl;
+        if (this.completedAt == null) this.completedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     public void delete() { this.isDeleted = true; }

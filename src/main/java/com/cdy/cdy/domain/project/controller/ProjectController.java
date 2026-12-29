@@ -1,11 +1,13 @@
 package com.cdy.cdy.domain.project.controller;
 
+import com.cdy.cdy.domain.project.dto.RequestCompleteProject;
 import com.cdy.cdy.domain.project.dto.RequestProject;
 import com.cdy.cdy.domain.project.dto.ResponseProject;
 import com.cdy.cdy.domain.project.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,16 +20,16 @@ public class ProjectController {
 
     private final ProjectService projectService;
 
-    @Operation(summary = "프로젝트 목록 조회 (공개)", description = "전체 프로젝트 목록 조회 (비로그인 접근 가능)")
+    @Operation(summary = "프로젝트 목록 조회 (공개)", description = "전체 프로젝트 목록 조회 (비로그인 접근 가능, 오픈톡 링크는 생성자에게만)")
     @GetMapping
-    public ResponseEntity<List<ResponseProject>> findAll() {
-        return ResponseEntity.ok(projectService.findAll());
+    public ResponseEntity<List<ResponseProject>> findAll(Authentication authentication) {
+        return ResponseEntity.ok(projectService.findAll(viewerName(authentication)));
     }
 
-    @Operation(summary = "프로젝트 단건 조회", description = "프로젝트 ID로 단건 조회")
+    @Operation(summary = "프로젝트 단건 조회", description = "프로젝트 ID로 단건 조회 (오픈톡 링크는 생성자에게만)")
     @GetMapping("/{projectId}")
-    public ResponseEntity<ResponseProject> findById(@PathVariable Long projectId) {
-        return ResponseEntity.ok(projectService.findById(projectId));
+    public ResponseEntity<ResponseProject> findById(Authentication authentication, @PathVariable Long projectId) {
+        return ResponseEntity.ok(projectService.findById(projectId, viewerName(authentication)));
     }
 
     @Operation(summary = "프로젝트 생성", description = "로그인한 유저가 프로젝트를 생성합니다.")
@@ -43,5 +45,18 @@ public class ProjectController {
                                     @RequestBody RequestProject dto) {
         projectService.update(authentication.getName(), projectId, dto);
         return ResponseEntity.ok("프로젝트가 수정되었습니다.");
+    }
+
+    @Operation(summary = "프로젝트 완료", description = "작성자만 가능. 결과물 링크(resultUrl)를 함께 저장하고 완료된 프로젝트를 반환합니다.")
+    @PatchMapping("/{projectId}/complete")
+    public ResponseEntity<ResponseProject> complete(Authentication authentication, @PathVariable Long projectId,
+                                                    @RequestBody(required = false) RequestCompleteProject dto) {
+        return ResponseEntity.ok(projectService.complete(authentication.getName(), projectId, dto));
+    }
+
+    // 공개 GET은 비로그인이면 Authentication이 null (익명 토큰도 방어)
+    private static String viewerName(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) return null;
+        return authentication.getName();
     }
 }
