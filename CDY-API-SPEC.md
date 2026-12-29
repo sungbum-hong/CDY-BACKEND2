@@ -2,6 +2,7 @@
 
 Base URL: `https://cdy-backend2-production.up.railway.app`
 인증: `Authorization: Bearer {accessToken}`
+CORS 허용: origin `https://www.codiyoung.com` · `https://codiyoung.com` · `http://localhost:5173`, 메서드 `GET POST PUT PATCH DELETE OPTIONS`
 
 에러 응답 공통 형태:
 
