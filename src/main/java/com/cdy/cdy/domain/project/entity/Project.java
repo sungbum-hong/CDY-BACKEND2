@@ -95,11 +95,13 @@ public class Project extends BaseEntity {
         this.title = title;
         this.slogan = slogan;
         this.description = description;
-        if (imageUrl != null) this.imageUrl = imageUrl;
+        // null이면 유지, 빈 문자열이면 대표 이미지 삭제
+        if (imageUrl != null) this.imageUrl = imageUrl.isBlank() ? null : imageUrl;
         if (maxParticipants != null) this.maxParticipants = maxParticipants;
         this.deadline = deadline;
         this.question = question;
-        this.openTalkUrl = openTalkUrl;
+        // 오픈톡 링크는 프로젝트 폼에서 빠져 더 이상 보내지 않으므로 null이면 기존 값 유지
+        if (openTalkUrl != null) this.openTalkUrl = openTalkUrl;
         this.skills.clear();
         this.skills.addAll(skills);
         this.positions.clear();
