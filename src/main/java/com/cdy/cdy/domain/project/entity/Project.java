@@ -4,6 +4,7 @@ import com.cdy.cdy.common.entity.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -77,6 +78,10 @@ public class Project extends BaseEntity {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    // 팀장이 모집을 직접 마감한 시각 (null이면 마감일 전까지 모집 중)
+    @Column(name = "closed_at")
+    private LocalDateTime closedAt;
+
     @Builder.Default
     @ElementCollection
     @CollectionTable(name = "project_skill", joinColumns = @JoinColumn(name = "project_id"))
@@ -125,6 +130,17 @@ public class Project extends BaseEntity {
     public void complete(String resultUrl) {
         this.resultUrl = resultUrl;
         if (this.completedAt == null) this.completedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    // 이미 마감했으면 최초 마감 시각 유지
+    public void close() {
+        if (this.closedAt == null) this.closedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** 지원을 받을 수 있는지: 완료·마감 전이고 마감일(오늘 포함)이 지나지 않았을 때 */
+    public boolean isRecruiting(LocalDate today) {
+        if (completedAt != null || closedAt != null) return false;
+        return deadline == null || deadline.isBlank() || deadline.compareTo(today.toString()) >= 0;
     }
 
     public void delete() { this.isDeleted = true; }

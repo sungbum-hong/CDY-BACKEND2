@@ -1,9 +1,12 @@
 package com.cdy.cdy.domain.project.controller;
 
 import com.cdy.cdy.domain.project.dto.RequestCompleteProject;
+import com.cdy.cdy.domain.project.dto.RequestDecideApplication;
 import com.cdy.cdy.domain.project.dto.RequestProject;
+import com.cdy.cdy.domain.project.dto.RequestProjectApply;
 import com.cdy.cdy.domain.project.dto.ResponseMyProjects;
 import com.cdy.cdy.domain.project.dto.ResponseProject;
+import com.cdy.cdy.domain.project.dto.ResponseProjectApplication;
 import com.cdy.cdy.domain.project.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +63,34 @@ public class ProjectController {
     public ResponseEntity<ResponseProject> complete(Authentication authentication, @PathVariable Long projectId,
                                                     @RequestBody(required = false) RequestCompleteProject dto) {
         return ResponseEntity.ok(projectService.complete(authentication.getName(), projectId, dto));
+    }
+
+    @Operation(summary = "모집 마감", description = "팀장만 가능. 마감한 프로젝트(상세 형태)를 반환합니다.")
+    @PatchMapping("/{projectId}/close")
+    public ResponseEntity<ResponseProject> close(Authentication authentication, @PathVariable Long projectId) {
+        return ResponseEntity.ok(projectService.close(authentication.getName(), projectId));
+    }
+
+    @Operation(summary = "프로젝트 지원", description = "팀장이 아닌 로그인 회원이 한 번만 지원할 수 있습니다. 모집 중이고 인원이 남아 있어야 합니다.")
+    @PostMapping("/{projectId}/applications")
+    public ResponseEntity<ResponseProjectApplication> apply(Authentication authentication, @PathVariable Long projectId,
+                                                            @RequestBody RequestProjectApply dto) {
+        return ResponseEntity.ok(projectService.apply(authentication.getName(), projectId, dto));
+    }
+
+    @Operation(summary = "신청자 목록", description = "팀장만 볼 수 있습니다. 최근 신청순.")
+    @GetMapping("/{projectId}/applications")
+    public ResponseEntity<List<ResponseProjectApplication>> findApplications(Authentication authentication,
+                                                                             @PathVariable Long projectId) {
+        return ResponseEntity.ok(projectService.findApplications(authentication.getName(), projectId));
+    }
+
+    @Operation(summary = "신청 수락/거절", description = "팀장만 가능. body: { status: ACCEPTED | REJECTED }. 대기 중인 신청만 한 번 처리할 수 있습니다.")
+    @PatchMapping("/{projectId}/applications/{applicationId}")
+    public ResponseEntity<ResponseProjectApplication> decide(Authentication authentication, @PathVariable Long projectId,
+                                                             @PathVariable Long applicationId,
+                                                             @RequestBody RequestDecideApplication dto) {
+        return ResponseEntity.ok(projectService.decide(authentication.getName(), projectId, applicationId, dto));
     }
 
     // 공개 GET은 비로그인이면 Authentication이 null (익명 토큰도 방어)
