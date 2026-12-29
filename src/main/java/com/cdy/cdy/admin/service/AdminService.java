@@ -4,6 +4,7 @@ import com.cdy.cdy.admin.dto.RequestChangePassword;
 import com.cdy.cdy.admin.dto.RequestPromoteAdmin;
 import com.cdy.cdy.admin.dto.ResponseAdminStudy;
 import com.cdy.cdy.admin.dto.ResponseUserList;
+import com.cdy.cdy.domain.project.repository.ProjectRepository;
 import com.cdy.cdy.domain.study.entity.Study;
 import com.cdy.cdy.domain.study.repository.StudyRepository;
 import com.cdy.cdy.domain.study.repository.StudyRepositoryJDBC;
@@ -30,6 +31,7 @@ public class AdminService {
     private final UserRepository userRepository;
     private final StudyRepository studyRepository;
     private final StudyRepositoryJDBC studyRepositoryJDBC;
+    private final ProjectRepository projectRepository;
 
     public void createUser(String username, UserRequestDto userRequestDto) {
         Users admin = userRepository.findByUsername(username)
@@ -91,7 +93,10 @@ public class AdminService {
         Users user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 유저"));
         user.softDelete();
-        log.info("[AdminService] 유저 삭제 - userId : {}", userId);
+        // 계정이 없어진 회원의 콘텐츠가 남아 노출되지 않도록 함께 삭제
+        int studies = studyRepository.softDeleteAllByUserId(userId);
+        int projects = projectRepository.softDeleteAllByUserId(userId);
+        log.info("[AdminService] 유저 삭제 - userId : {}, 스터디 {}건, 프로젝트 {}건", userId, studies, projects);
     }
 
     public List<ResponseAdminStudy> getStudies() {
