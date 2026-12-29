@@ -63,10 +63,50 @@ public class ProjectService {
 
     // 전체 프로젝트 목록 조회 (공개). viewerUsername은 비로그인이면 null
     public List<ResponseProject> findAll(String viewerUsername) {
+        return findAll(viewerUsername, null, null, null);
+    }
+
+    /**
+     * 목록 조회 + 선택 조건 (파라미터가 모두 null이면 기존과 같은 전체 최신순)
+     * - status=RECRUITING: 모집 중(완료·마감 전, 마감일 안 지남)이고 인원이 남은 프로젝트만
+     * - sort=deadline: 마감일 가까운 순 (마감일 없는 것은 뒤로, 같으면 최신순) / latest(기본)
+     * - size: 최대 개수
+     */
+    public List<ResponseProject> findAll(String viewerUsername, String status, String sort, Integer size) {
+        boolean recruitingOnly = parseStatus(status);
+        boolean byDeadline = parseSort(sort);
+        if (size != null && (size < 1 || size > 100))
+            throw new IllegalArgumentException("size는 1~100 사이여야 합니다.");
+
         List<Project> projects = projectRepository.findAllByIsDeletedFalseOrderByCreatedAtDesc();
+        if (recruitingOnly) {
+            LocalDate today = LocalDate.now(KST);
+            projects = projects.stream().filter(p -> p.isRecruiting(today)).toList();
+        }
         Long viewerId = findViewerId(viewerUsername);
-        Set<Long> viewerMemberOf = findAcceptedProjectIds(viewerId);
-        return toResponses(projects, viewerId, viewerMemberOf);
+        Stream<ResponseProject> responses = toResponses(projects, viewerId, findAcceptedProjectIds(viewerId)).stream();
+
+        if (recruitingOnly)
+            responses = responses.filter(r -> r.getMaxParticipants() == null || r.getParticipants() < r.getMaxParticipants());
+        // 정렬은 안정 정렬이라 마감일이 같으면 원래 순서(최신순)가 유지된다
+        if (byDeadline)
+            responses = responses.sorted(Comparator.comparing(
+                    (ResponseProject r) -> r.getDeadline() == null || r.getDeadline().isBlank() ? null : r.getDeadline(),
+                    Comparator.nullsLast(Comparator.naturalOrder())));
+        if (size != null) responses = responses.limit(size);
+        return responses.toList();
+    }
+
+    private boolean parseStatus(String status) {
+        if (status == null || status.isBlank()) return false;
+        if (status.equalsIgnoreCase("RECRUITING")) return true;
+        throw new IllegalArgumentException("status는 RECRUITING만 지원합니다.");
+    }
+
+    private boolean parseSort(String sort) {
+        if (sort == null || sort.isBlank() || sort.equalsIgnoreCase("latest")) return false;
+        if (sort.equalsIgnoreCase("deadline")) return true;
+        throw new IllegalArgumentException("sort는 latest 또는 deadline이어야 합니다.");
     }
 
     // 상세 조회 (팀원 목록 · 내 지원 상태 포함). viewerUsername은 비로그인이면 null

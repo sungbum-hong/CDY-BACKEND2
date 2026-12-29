@@ -24,10 +24,16 @@ public class ProjectController {
 
     private final ProjectService projectService;
 
-    @Operation(summary = "프로젝트 목록 조회 (공개)", description = "전체 프로젝트 목록 조회 (비로그인 접근 가능, 오픈톡 링크는 생성자에게만)")
+    @Operation(summary = "프로젝트 목록 조회 (공개)",
+            description = "비로그인 접근 가능. 파라미터 없으면 전체 최신순. "
+                    + "status=RECRUITING: 모집 중(완료·마감 전, 마감일 안 지남, 인원 남음)만 / "
+                    + "sort=deadline: 마감일 가까운 순(마감일 없는 것은 뒤로) / size: 최대 개수")
     @GetMapping
-    public ResponseEntity<List<ResponseProject>> findAll(Authentication authentication) {
-        return ResponseEntity.ok(projectService.findAll(viewerName(authentication)));
+    public ResponseEntity<List<ResponseProject>> findAll(Authentication authentication,
+                                                         @RequestParam(required = false) String status,
+                                                         @RequestParam(required = false) String sort,
+                                                         @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(projectService.findAll(viewerName(authentication), status, sort, size));
     }
 
     // "/my"가 "/{projectId}"보다 구체적인 경로라 먼저 매칭된다
