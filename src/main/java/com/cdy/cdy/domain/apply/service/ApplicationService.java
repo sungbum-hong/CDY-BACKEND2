@@ -4,6 +4,7 @@ import com.cdy.cdy.domain.apply.dto.RequestApply;
 import com.cdy.cdy.domain.apply.dto.RequestApprove;
 import com.cdy.cdy.domain.apply.dto.ResponseApplication;
 import com.cdy.cdy.domain.apply.entity.Application;
+import com.cdy.cdy.domain.apply.event.CrewApplicationSubmittedEvent;
 import com.cdy.cdy.domain.apply.repository.ApplicationRepository;
 import com.cdy.cdy.domain.users.entity.UserCategory;
 import com.cdy.cdy.domain.users.entity.Users;
@@ -11,6 +12,7 @@ import com.cdy.cdy.domain.users.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,7 @@ public class ApplicationService {
     private final ApplicationRepository applicationRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public void apply(RequestApply dto) {
@@ -37,8 +40,12 @@ public class ApplicationService {
                 .field(UserCategory.valueOf(dto.getField()))
                 .createdAt(LocalDateTime.now())
                 .build();
-        applicationRepository.save(application);
-        log.info("[Apply] 신청 저장 - name: {}, email: {}", dto.getName(), dto.getEmail());
+        Application saved = applicationRepository.save(application);
+        log.info("[Apply] 신청 저장 - id: {}, field: {}", saved.getId(), saved.getField());
+
+        // 커밋된 뒤 운영자 디스코드 알림 (DiscordApplyNotifier). 알림이 실패해도 신청은 그대로 완료된다
+        eventPublisher.publishEvent(new CrewApplicationSubmittedEvent(
+                saved.getId(), saved.getNickname(), saved.getName(), saved.getField(), saved.getCreatedAt()));
     }
 
     public List<ResponseApplication> getApplications() {
