@@ -31,6 +31,8 @@ import java.util.Map;
  * - 환경변수가 없으면 알림만 건너뛴다. 서버는 정상 실행.
  * - 별도 스레드에서 보낸다. 타임아웃 5초, 실패하면 최대 3번 재시도. 실패해도 신청 처리에는 영향이 없다.
  * - 연락처·이메일은 이벤트에 아예 없다. 사용자가 쓴 닉네임은 멘션(allowed_mentions)·마크다운이 먹지 않게 보낸다.
+ * - 환경변수 DISCORD_APPLY_MENTION_USER_ID(디스코드 사용자 ID, 숫자)가 있으면 content 에서 그 운영자만 멘션해 휴대폰 푸시가 가게 한다.
+ *   embed 안의 멘션은 알림이 안 가서 content 에 넣는다. 값이 없거나 숫자가 아니면 멘션 없이 보낸다.
  */
 @Slf4j
 @Component
@@ -46,15 +48,18 @@ public class DiscordApplyNotifier implements DisposableBean {
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy.MM.dd (E) HH:mm", Locale.KOREAN);
 
     private final URI webhookUri;
+    private final String mentionUserId;
     private final long retryBackoffMs;
     private final RestClient restClient;
     private final ThreadPoolTaskExecutor executor;
 
     public DiscordApplyNotifier(
             @Value("${DISCORD_APPLY_WEBHOOK_URL:}") String webhookUrl,
+            @Value("${DISCORD_APPLY_MENTION_USER_ID:}") String mentionUserId,
             @Value("${discord.apply.timeout-ms:5000}") long timeoutMs,
             @Value("${discord.apply.retry-backoff-ms:1000}") long retryBackoffMs) {
         this.webhookUri = parseWebhook(webhookUrl);
+        this.mentionUserId = parseMentionUserId(mentionUserId);
         this.retryBackoffMs = retryBackoffMs;
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
@@ -88,6 +93,15 @@ public class DiscordApplyNotifier implements DisposableBean {
             // 아래에서 경고만 남긴다 (주소는 로그에 남기지 않음)
         }
         log.warn("[DiscordApply] DISCORD_APPLY_WEBHOOK_URL 형식이 올바르지 않아 크루 신청 알림을 보내지 않습니다");
+        return null;
+    }
+
+    private static String parseMentionUserId(String raw) {
+        String id = raw == null ? "" : raw.trim();
+        if (id.isEmpty()) return null;
+        if (id.matches("[0-9]+")) return id;
+        // 다른 값(웹후크 주소 등)을 잘못 넣었을 수도 있어 값은 로그에 남기지 않는다
+        log.warn("[DiscordApply] DISCORD_APPLY_MENTION_USER_ID 가 숫자가 아니라 멘션 없이 보냅니다");
         return null;
     }
 
@@ -154,9 +168,15 @@ public class DiscordApplyNotifier implements DisposableBean {
         embed.put("timestamp", kst.toOffsetDateTime().toString());
 
         Map<String, Object> payload = new LinkedHashMap<>();
+        // 이름에 @everyone, @here, <@id> 가 있어도 아무도 멘션되지 않게 (멘션 설정이 있으면 그 운영자만)
+        Map<String, Object> allowedMentions = new LinkedHashMap<>();
+        allowedMentions.put("parse", List.of());
+        if (mentionUserId != null) {
+            payload.put("content", "<@" + mentionUserId + "> " + TITLE);
+            allowedMentions.put("users", List.of(mentionUserId));
+        }
         payload.put("embeds", List.of(embed));
-        // 이름에 @everyone, @here, <@id> 가 있어도 아무도 멘션되지 않게
-        payload.put("allowed_mentions", Map.of("parse", List.of()));
+        payload.put("allowed_mentions", allowedMentions);
         return payload;
     }
 

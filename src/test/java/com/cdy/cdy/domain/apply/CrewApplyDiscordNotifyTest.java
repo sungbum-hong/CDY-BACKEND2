@@ -56,6 +56,8 @@ class CrewApplyDiscordNotifyTest extends CrewApplyTestSupport {
         registry.add("DISCORD_APPLY_WEBHOOK_URL",
                 () -> "http://127.0.0.1:" + server.getAddress().getPort() + "/api/webhooks/test/token");
         registry.add("discord.apply.timeout-ms", () -> "500");
+        // 운영자 멘션은 DiscordApplyMentionTest 에서 본다. 개발 PC에 값이 있어도 여기서는 멘션 없이
+        registry.add("DISCORD_APPLY_MENTION_USER_ID", () -> "");
     }
 
     @AfterAll
@@ -87,6 +89,8 @@ class CrewApplyDiscordNotifyTest extends CrewApplyTestSupport {
                 .contains("(한국 시간)")
                 .contains("https://www.codiyoung.com/admin")
                 .contains("\"allowed_mentions\":{\"parse\":[]}")
+                .doesNotContain("\"content\"")
+                .doesNotContain("\"flags\"")
                 .doesNotContain(PHONE)
                 .doesNotContain(EMAIL)
                 .doesNotContain("홍길동"); // 닉네임이 있으면 실명은 안 보낸다
