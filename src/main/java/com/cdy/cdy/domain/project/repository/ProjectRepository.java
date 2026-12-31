@@ -14,11 +14,11 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     List<Project> findAllByIsDeletedFalseOrderByCreatedAtDesc();
     List<Project> findAllByUserIdAndIsDeletedFalseOrderByCreatedAtDesc(Long userId);
 
-    // 회원 삭제 시 해당 회원의 프로젝트를 일괄 soft delete
+    // 회원 삭제 시 해당 회원의 프로젝트를 일괄 soft delete (삭제 시각도 함께 기록)
     @Modifying
     @Query("""
             UPDATE Project p
-            SET p.isDeleted = TRUE
+            SET p.isDeleted = TRUE, p.deletedAt = LOCAL DATETIME
             WHERE p.userId = :userId
             AND p.isDeleted = FALSE
             """)

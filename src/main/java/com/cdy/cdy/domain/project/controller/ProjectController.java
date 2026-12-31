@@ -77,6 +77,15 @@ public class ProjectController {
         return ResponseEntity.ok(projectService.close(authentication.getName(), projectId));
     }
 
+    @Operation(summary = "프로젝트 삭제",
+            description = "팀장만 가능. 행은 남기고 deleted_at을 기록하며 이후 모든 조회에서 빠진다. "
+                    + "비로그인 401 / 팀장 아님 403 / 없거나 이미 삭제 404 / 완료한 프로젝트 409")
+    @DeleteMapping("/{projectId}")
+    public ResponseEntity<?> delete(Authentication authentication, @PathVariable Long projectId) {
+        projectService.delete(authentication.getName(), projectId);
+        return ResponseEntity.ok("프로젝트가 삭제되었습니다.");
+    }
+
     @Operation(summary = "프로젝트 지원", description = "팀장이 아닌 로그인 회원이 한 번만 지원할 수 있습니다. 모집 중이고 인원이 남아 있어야 합니다.")
     @PostMapping("/{projectId}/applications")
     public ResponseEntity<ResponseProjectApplication> apply(Authentication authentication, @PathVariable Long projectId,

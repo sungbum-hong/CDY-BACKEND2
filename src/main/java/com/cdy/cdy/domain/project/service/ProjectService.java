@@ -1,5 +1,7 @@
 package com.cdy.cdy.domain.project.service;
 
+import com.cdy.cdy.common.exception.ConflictException;
+import com.cdy.cdy.common.exception.ForbiddenException;
 import com.cdy.cdy.common.r2.ImageUrlResolver;
 import com.cdy.cdy.domain.project.dto.RequestCompleteProject;
 import com.cdy.cdy.domain.project.dto.RequestDecideApplication;
@@ -238,6 +240,21 @@ public class ProjectService {
         return toDetail(project, project.getUserId());
     }
 
+    /**
+     * 프로젝트 삭제 (팀장만). 행을 지우지 않고 deleted_at을 기록한다 — 신청·팀원 데이터도 그대로 남는다.
+     * 없거나 이미 삭제 404 / 팀장 아님 403 / 완료한 프로젝트 409
+     */
+    @Transactional
+    public void delete(String username, Long projectId) {
+        Users user = findUser(username);
+        Project project = findActiveProject(projectId);
+        if (!project.getUserId().equals(user.getId()))
+            throw new ForbiddenException("팀장만 프로젝트를 삭제할 수 있어요.");
+        if (project.getCompletedAt() != null)
+            throw new ConflictException("완료한 프로젝트는 삭제할 수 없어요");
+        project.delete();
+    }
+
     // ───────────────────────── 지원 ─────────────────────────
 
     // 프로젝트 지원 (팀장이 아닌 로그인 회원, 한 번만)
@@ -462,7 +479,7 @@ public class ProjectService {
                 .map(p -> toResponse(p, userMap.get(p.getUserId()),
                         questionMap.getOrDefault(p.getId(), List.of()),
                         1 + acceptedCounts.getOrDefault(p.getId(), 0L).intValue(),
-                        canViewOpenTalk(p, viewerId, openTalkVisible)))
+                        canViewOpenTalk(p, viewerId, openTalkVisible), viewerId))
                 .toList();
     }
 
@@ -472,22 +489,33 @@ public class ProjectService {
         List<ProjectApplication> accepted = projectApplicationRepository.findAllByProjectIdAndStatusOrderByDecidedAtAsc(p.getId(), ACCEPTED);
         Map<Long, Users> memberUsers = findActiveUsers(accepted.stream().map(ProjectApplication::getUserId).toList());
 
+        List<ProjectApplication> activeAccepted = accepted.stream()
+                .filter(a -> memberUsers.containsKey(a.getUserId()))
+                .toList();
+
         List<ResponseProjectMember> members = new ArrayList<>();
         if (leader != null) members.add(toMember(leader, "LEADER", null));
-        accepted.stream()
-                .filter(a -> memberUsers.containsKey(a.getUserId()))
-                .forEach(a -> members.add(toMember(memberUsers.get(a.getUserId()), "MEMBER", a.getPosition())));
+        activeAccepted.forEach(a -> members.add(toMember(memberUsers.get(a.getUserId()), "MEMBER", a.getPosition())));
 
         boolean isMember = viewerId != null && accepted.stream().anyMatch(a -> a.getUserId().equals(viewerId));
         ProjectApplicationStatus myStatus = viewerId == null || viewerId.equals(p.getUserId()) ? null
                 : projectApplicationRepository.findByProjectIdAndUserId(p.getId(), viewerId)
                         .map(ProjectApplication::getStatus).orElse(null);
 
+        // 대기 중인 신청자 수는 팀장에게만 (신청자 목록과 같이 탈퇴 회원 제외)
+        boolean isLeader = viewerId != null && viewerId.equals(p.getUserId());
+        Integer pendingCount = isLeader
+                ? projectApplicationRepository.countByProjectIdsAndStatus(List.of(p.getId()), PENDING).stream()
+                        .mapToInt(row -> ((Long) row[1]).intValue()).sum()
+                : null;
+
         return toResponse(p, leader, findQuestionContents(p.getId()), Math.max(members.size(), 1),
-                canViewOpenTalk(p, viewerId, isMember ? Set.of(p.getId()) : Set.of()))
+                canViewOpenTalk(p, viewerId, isMember ? Set.of(p.getId()) : Set.of()), viewerId)
                 .toBuilder()
                 .members(members)
                 .myApplicationStatus(myStatus)
+                .acceptedMemberCount(activeAccepted.size())
+                .pendingApplicationCount(pendingCount)
                 .build();
     }
 
@@ -521,7 +549,9 @@ public class ProjectService {
                 .build();
     }
 
-    private ResponseProject toResponse(Project p, Users user, List<String> questionRows, int participants, boolean showOpenTalk) {
+    // viewerId: 로그인한 사람 (비로그인이면 null) — 팀장 여부 표시용
+    private ResponseProject toResponse(Project p, Users user, List<String> questionRows, int participants,
+                                       boolean showOpenTalk, Long viewerId) {
         return ResponseProject.builder()
                 .id(p.getId())
                 .title(p.getTitle())
@@ -545,6 +575,7 @@ public class ProjectService {
                 .completedAt(p.getCompletedAt())
                 .questions(effectiveQuestions(p, questionRows))
                 .closedAt(p.getClosedAt())
+                .isLeader(viewerId != null && viewerId.equals(p.getUserId()))
                 .build();
     }
 }

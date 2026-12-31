@@ -14,8 +14,9 @@ CORS 허용: origin `https://www.codiyoung.com` · `https://codiyoung.com` · `h
 |---|---|
 | 400 | 잘못된 요청 (검증 실패, 작성자 아님 등) |
 | 401 | 로그인 필요 |
-| 403 | 권한 부족 (어드민 API) |
+| 403 | 권한 부족 (어드민 API, 팀장이 아닌 사람의 프로젝트 삭제) |
 | 404 | 없는 리소스 / 삭제된 리소스 |
+| 409 | 현재 상태로는 처리할 수 없음 (완료한 프로젝트 삭제) |
 
 > 현재 이 문서는 **프로젝트 API**만 다룬다. 다른 도메인은 추후 추가.
 
@@ -67,8 +68,11 @@ enum 값은 대문자 그대로 보내야 하며, 목록에 없는 값이면 **4
 | `completedAt` | string \| null | 🆕 완료 처리 시각(ISO-8601). `null`이면 진행 중 |
 | `questions` | string[] | 🆕 지원 질문(최대 3개, 순서대로). 새 질문 데이터가 없으면 기존 `question`을 `[question]`으로, 그것도 없으면 `[]` |
 | `closedAt` | string \| null | 🆕 팀장이 모집을 마감한 시각. `null`이면 마감일 전까지 모집 중 |
+| `isLeader` | boolean | 🆕 로그인한 사람이 이 프로젝트의 팀장(생성자)인지. 비로그인이면 `false` (목록·`/my`·상세 모두) |
 | `members` | ProjectMember[] \| null | 🆕 **상세 조회에서만**. 팀장 + 수락된 팀원 (팀장 먼저, 이후 수락 순) |
 | `myApplicationStatus` | `PENDING` \| `ACCEPTED` \| `REJECTED` \| null | 🆕 **상세 조회에서만**. 로그인한 사람의 지원 상태 (안 했거나 팀장·비로그인이면 null) |
+| `acceptedMemberCount` | number \| null | 🆕 **상세 조회에서만**. 수락된 팀원 수 (팀장 제외, 탈퇴 회원 제외) |
+| `pendingApplicationCount` | number \| null | 🆕 **상세 조회에서만, 팀장에게만**. 답변을 기다리는 신청자 수 (탈퇴 회원 제외). 그 외 `null` |
 
 **ProjectMember**: `userId`, `nickname`, `avatar`(URL 또는 null), `field`(코딩/디자인/영상편집), `role`(`LEADER` 또는 `MEMBER`), `position`(멤버가 지원한 포지션, 팀장은 null)
 
@@ -217,6 +221,20 @@ enum 값은 대문자 그대로 보내야 하며, 목록에 없는 값이면 **4
 - 응답: 상세 형태의 `ResponseProject` (`closedAt` 채워짐). 이미 마감했으면 최초 마감 시각 유지
 - 마감 후에는 지원할 수 없다.
 
+### DELETE `/api/v1/projects/{projectId}` — 삭제 🆕
+
+- 인증: **필수**. **팀장(생성자)만** 가능 — 서버에서 확인한다
+- DB에서 지우지 않고 `deleted_at`에 삭제 시각을 기록한다 (`is_deleted`도 함께). 신청·팀원 데이터는 그대로 남는다
+- 삭제 후에는 목록·`/my`(개수 포함)·상세 등 모든 조회에서 빠지고, 지원·수락/거절·수정·마감·완료·신청자 조회는 **404**
+- 응답: `"프로젝트가 삭제되었습니다."`
+
+| 상태 | 경우 |
+|---|---|
+| 401 | 로그인 안 함 |
+| 403 | 팀장이 아님 (팀원 포함) |
+| 404 | 없거나 이미 삭제된 프로젝트 |
+| 409 | 완료한 프로젝트 — `"완료한 프로젝트는 삭제할 수 없어요"` |
+
 ### POST `/api/v1/projects/{projectId}/applications` — 지원 🆕
 
 - 인증: 필수. 팀장 본인은 불가. 한 프로젝트에 한 번만 (거절돼도 재지원 불가)
@@ -275,6 +293,7 @@ enum 값은 대문자 그대로 보내야 하며, 목록에 없는 값이면 **4
 | `result_url` | varchar(500) |
 | `completed_at` | datetime(6) |
 | `closed_at` | datetime(6) |
+| `deleted_at` | datetime(6) — 삭제 시각. 회원 삭제로 함께 지워질 때도 기록 |
 
 신규 테이블 `project_question`:
 

@@ -82,6 +82,10 @@ public class Project extends BaseEntity {
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
+    // 삭제 시각 (null이면 삭제 안 됨). 행은 지우지 않고 is_deleted와 함께 기록해 둔다
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
     @Builder.Default
     @ElementCollection
     @CollectionTable(name = "project_skill", joinColumns = @JoinColumn(name = "project_id"))
@@ -143,5 +147,9 @@ public class Project extends BaseEntity {
         return deadline == null || deadline.isBlank() || deadline.compareTo(today.toString()) >= 0;
     }
 
-    public void delete() { this.isDeleted = true; }
+    // 신청·팀원 등 연결된 데이터는 그대로 두고 표시만 한다 (조회는 전부 is_deleted로 거른다)
+    public void delete() {
+        this.isDeleted = true;
+        if (this.deletedAt == null) this.deletedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+    }
 }
